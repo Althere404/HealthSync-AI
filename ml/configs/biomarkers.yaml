@@ -1,0 +1,201 @@
+# ==========================
+# Patient Demographics
+# ==========================
+
+age:
+  type: demographic
+  unit: years
+  min: 18
+  max: 90
+
+gender:
+  type: demographic
+  values:
+    - Male
+    - Female
+
+bmi:
+  type: demographic
+  unit: kg/m²
+  normal_min: 18.5
+  normal_max: 24.9
+  min: 15
+  max: 45
+
+smoker:
+  type: lifestyle
+  values:
+    - true
+    - false
+
+alcohol:
+  type: lifestyle
+  values:
+    - true
+    - false
+
+family_history:
+  type: lifestyle
+  values:
+    - true
+    - false
+
+# ==========================
+# Diabetes
+# ==========================
+
+fasting_blood_sugar:
+  unit: mg/dL
+  normal_min: 70
+  normal_max: 99
+  min: 60
+  max: 300
+  noise: 5
+
+random_blood_sugar:
+  unit: mg/dL
+  normal_min: 70
+  normal_max: 140
+  min: 60
+  max: 450
+  noise: 8
+
+hba1c:
+  unit: "%"
+  normal_min: 4.0
+  normal_max: 5.6
+  min: 4
+  max: 14
+  noise: 0.15
+
+# ==========================
+# Lipid Profile
+# ==========================
+
+total_cholesterol:
+  unit: mg/dL
+  normal_min: 125
+  normal_max: 200
+  min: 90
+  max: 400
+  noise: 8
+
+hdl:
+  unit: mg/dL
+  normal_min: 40
+  normal_max: 80
+  min: 20
+  max: 100
+  noise: 3
+
+ldl:
+  unit: mg/dL
+  normal_min: 50
+  normal_max: 100
+  min: 40
+  max: 250
+  noise: 5
+
+triglycerides:
+  unit: mg/dL
+  normal_min: 40
+  normal_max: 150
+  min: 30
+  max: 500
+  noise: 10
+
+# ==========================
+# Blood Pressure
+# ==========================
+
+systolic_bp:
+  unit: mmHg
+  normal_min: 90
+  normal_max: 120
+  min: 80
+  max: 220
+  noise: 2
+
+diastolic_bp:
+  unit: mmHg
+  normal_min: 60
+  normal_max: 80
+  min: 50
+  max: 140
+  noise: 2
+
+heart_rate:
+  unit: bpm
+  normal_min: 60
+  normal_max: 100
+  min: 45
+  max: 160
+  noise: 2
+
+# ==========================
+# Kidney
+# ==========================
+
+creatinine:
+  unit: mg/dL
+  normal_min: 0.6
+  normal_max: 1.3
+  min: 0.3
+  max: 8
+  noise: 0.08
+
+egfr:
+  unit: mL/min
+  normal_min: 90
+  normal_max: 130
+  min: 10
+  max: 140
+  noise: 2
+
+urea:
+  unit: mg/dL
+  normal_min: 15
+  normal_max: 40
+  min: 8
+  max: 120
+  noise: 2
+
+# ==========================
+# CBC
+# ==========================
+
+hemoglobin:
+  unit: g/dL
+  normal_min: 13
+  normal_max: 17
+  min: 6
+  max: 20
+  noise: 0.2
+
+wbc:
+  unit: x10^3/uL
+  normal_min: 4
+  normal_max: 11
+  min: 2
+  max: 25
+  noise: 0.3
+
+platelets:
+  unit: x10^3/uL
+  normal_min: 150
+  normal_max: 450
+  min: 50
+  max: 800
+  noise: 10
+
+# ==========================
+# Inflammation
+# ==========================
+
+crp:
+  unit: mg/L
+  normal_min: 0
+  normal_max: 5
+  min: 0
+  max: 80
+  noise: 0.5

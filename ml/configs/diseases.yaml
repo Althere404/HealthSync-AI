@@ -1,0 +1,61 @@
+healthy:
+  probability: 0.30
+
+  biomarkers:
+    hba1c: stable
+    fasting_blood_sugar: stable
+    random_blood_sugar: stable
+    ldl: stable
+    hdl: stable
+    triglycerides: stable
+    systolic_bp: stable
+    diastolic_bp: stable
+    creatinine: stable
+
+prediabetes:
+  probability: 0.20
+
+  biomarkers:
+    hba1c: slow_up
+    fasting_blood_sugar: slow_up
+    random_blood_sugar: slow_up
+    bmi: slow_up
+    triglycerides: slow_up
+
+diabetes:
+  probability: 0.20
+
+  biomarkers:
+    hba1c: medium_up
+    fasting_blood_sugar: medium_up
+    random_blood_sugar: medium_up
+    bmi: slow_up
+    triglycerides: medium_up
+    hdl: slow_down
+
+heart_disease:
+  probability: 0.15
+
+  biomarkers:
+    ldl: medium_up
+    hdl: slow_down
+    triglycerides: medium_up
+    systolic_bp: medium_up
+    diastolic_bp: slow_up
+    crp: slow_up
+
+diabetes_heart:
+  probability: 0.15
+
+  biomarkers:
+    hba1c: medium_up
+    fasting_blood_sugar: medium_up
+    random_blood_sugar: medium_up
+    bmi: slow_up
+    triglycerides: medium_up
+    ldl: medium_up
+    hdl: slow_down
+    systolic_bp: medium_up
+    diastolic_bp: medium_up
+    creatinine: slow_up
+    crp: medium_up
