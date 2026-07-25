@@ -64,3 +64,7 @@
 
 - [ ] Render
 - [ ] Vercel
+
+
+
+- [x] Explainable AI (SHAP)
