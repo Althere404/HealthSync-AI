@@ -1,0 +1,47 @@
+hemoglobin:
+  - hemoglobin
+  - haemoglobin
+  - hb
+
+wbc:
+  - total wbc count
+  - total wbc
+  - wbc count
+  - wbc
+
+platelets:
+  - platelet count
+  - platelets
+
+hba1c:
+  - hba1c
+  - glycated hemoglobin
+
+fasting_blood_sugar:
+  - fasting blood sugar
+  - fasting glucose
+  - fbs
+
+random_blood_sugar:
+  - random blood sugar
+  - random glucose
+  - rbs
+
+hdl:
+  - hdl
+  - hdl cholesterol
+
+ldl:
+  - ldl
+  - direct ldl
+  - ldl cholesterol
+
+triglycerides:
+  - triglycerides
+  - triglyceride
+
+creatinine:
+  - creatinine
+
+crp:
+  - crp

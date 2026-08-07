@@ -1,42 +1,47 @@
 from sklearn.compose import ColumnTransformer
-from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-
-CATEGORICAL_FEATURES = [
+FEATURE_COLUMNS = [
+    "age",
     "gender",
-    "severity",
-    "lifestyle",
+    "bmi",
+    "fasting_blood_sugar",
+    "random_blood_sugar",
+    "hba1c",
+    "ldl",
+    "hdl",
+    "triglycerides",
+    "systolic_bp",
+    "diastolic_bp",
+    "creatinine",
+    "crp",
 ]
 
-DROP_COLUMNS = [
-    "patient_id",
-    "name",
+TARGET_COLUMN = "disease"
+
+CATEGORICAL = [
+    "gender",
 ]
 
 
 def build_preprocessor():
 
-    preprocessor = ColumnTransformer(
-        transformers=[
+    return ColumnTransformer(
+        [
             (
                 "categorical",
                 OneHotEncoder(handle_unknown="ignore"),
-                CATEGORICAL_FEATURES,
+                CATEGORICAL,
             )
         ],
         remainder="passthrough",
     )
 
-    return preprocessor
-
 
 def get_feature_columns(df):
 
-    df = df.drop(columns=DROP_COLUMNS, errors="ignore")
+    X = df[FEATURE_COLUMNS]
 
-    X = df.drop(columns=["disease"])
-
-    y = df["disease"]
+    y = df[TARGET_COLUMN]
 
     return X, y
