@@ -1,182 +1,144 @@
 import re
 
-
-def get_first_number_after(text, keyword):
-    pattern = rf"{re.escape(keyword)}\s*\(?.*?\)?\s+(\d+\.?\d*)"
-    match = re.search(pattern, text, re.IGNORECASE)
-
-    if match:
-        return float(match.group(1))
-
-    return None
-
-
-
-# def get_value_from_line(line):
-#     # Find all numbers in the line
-#     numbers = re.findall(r"\d+(?:\.\d+)?", line)
-
-#     if not numbers:
-#         return None
-
-#     # The first number is the RESULT
-#     return float(numbers[0])
-def get_value_from_line(line):
+def extract_number_after_keyword(line: str, keyword_pattern: str):
     """
-    Returns the first standalone numeric value after the test name.
-    Ignores digits that are part of words like HbA1c.
+    Finds the keyword in a line and extracts the first number appearing AFTER that keyword.
+    Prevents leading row/item numbers (e.g. '1. Cholesterol 210') from being captured.
     """
+    match = re.search(keyword_pattern, line, re.IGNORECASE)
+    if not match:
+        return None
 
-    # Match numbers that are NOT attached to letters
-    numbers = re.findall(r'(?<![A-Za-z])\d+(?:\.\d+)?', line)
-
+    # Slice the line to only examine text after the matched test name
+    after_text = line[match.end():]
+    numbers = re.findall(r"(?<![A-Za-z0-9\.])\d+(?:\.\d+)?", after_text)
     if numbers:
-        return float(numbers[0])
-
+        try:
+            return float(numbers[0])
+        except ValueError:
+            return None
     return None
 
+def parse_blood_pressure(text: str) -> dict:
+    bp_data = {}
+    # Matches patterns like '120/80', '120 / 80', 'BP: 130/85 mmHg'
+    bp_match = re.search(r"(?:bp|blood\s*pressure)?[:\s]*(\d{2,3})\s*[/\\|\-]\s*(\d{2,3})", text, re.IGNORECASE)
+    if bp_match:
+        try:
+            bp_data["systolic_bp"] = float(bp_match.group(1))
+            bp_data["diastolic_bp"] = float(bp_match.group(2))
+        except (ValueError, IndexError):
+            pass
+    return bp_data
 
-def parse_lipid_report(text):
-
+def parse_lipid_panel(text: str) -> dict:
     biomarkers = {}
-
     for line in text.splitlines():
+        if not line.strip():
+            continue
 
-        line = line.strip()
-        lower = line.lower()
+        if "total" in line.lower() and "cholesterol" in line.lower() and "/ hdl" not in line.lower():
+            val = extract_number_after_keyword(line, r"total\s*cholesterol")
+            if val is not None:
+                biomarkers["total_cholesterol"] = val
 
-        # Longest names first
-        if "non-hdl cholesterol" in lower:
-            biomarkers["non_hdl"] = get_value_from_line(line)
+        elif "hdl" in line.lower() and "non" not in line.lower():
+            val = extract_number_after_keyword(line, r"hdl(?:\s*cholesterol)?")
+            if val is not None:
+                biomarkers["hdl"] = val
 
-        elif "vldl cholesterol" in lower:
-            biomarkers["vldl"] = get_value_from_line(line)
+        elif "ldl" in line.lower():
+            val = extract_number_after_keyword(line, r"ldl(?:\s*cholesterol)?")
+            if val is not None:
+                biomarkers["ldl"] = val
 
-        elif "ldl cholesterol" in lower:
-            biomarkers["ldl"] = get_value_from_line(line)
-
-        elif "hdl cholesterol" in lower:
-            biomarkers["hdl"] = get_value_from_line(line)
-
-        elif "total cholesterol" in lower and "/ hdl" not in lower:
-            biomarkers["total_cholesterol"] = get_value_from_line(line)
-
-        elif "triglycerides" in lower:
-            biomarkers["triglycerides"] = get_value_from_line(line)
+        elif "triglyceride" in line.lower():
+            val = extract_number_after_keyword(line, r"triglycerides?")
+            if val is not None:
+                biomarkers["triglycerides"] = val
 
     return biomarkers
 
-def parse_cbc_report(text):
-
+def parse_diabetes_panel(text: str) -> dict:
     biomarkers = {}
-
     for line in text.splitlines():
+        if not line.strip():
+            continue
 
-        line = line.strip()
-        lower = line.lower()
+        # HbA1c and aliases
+        if re.search(r"\b(hba1c|glycated\s*hemoglobin|glycohemoglobin|a1c)\b", line, re.IGNORECASE):
+            val = extract_number_after_keyword(line, r"(?:hba1c|glycated\s*hemoglobin|glycohemoglobin|a1c)")
+            if val is not None:
+                biomarkers["hba1c"] = val
 
-        if lower.startswith("hemoglobin"):
-            biomarkers["hemoglobin"] = get_value_from_line(line)
+        # Fasting Blood Sugar
+        elif re.search(r"\b(fasting\s*blood\s*sugar|fbs|fasting\s*glucose)\b", line, re.IGNORECASE):
+            val = extract_number_after_keyword(line, r"(?:fasting\s*blood\s*sugar|fbs|fasting\s*glucose)")
+            if val is not None:
+                biomarkers["fasting_blood_sugar"] = val
 
-        elif lower.startswith("rbc"):
-            biomarkers["rbc"] = get_value_from_line(line)
-
-        elif lower.startswith("wbc"):
-            biomarkers["wbc"] = get_value_from_line(line)
-
-        elif lower.startswith("platelet"):
-            biomarkers["platelets"] = get_value_from_line(line)
-
-        elif lower.startswith("neutrophils"):
-            biomarkers["neutrophils"] = get_value_from_line(line)
-
-        elif lower.startswith("lymphocytes"):
-            biomarkers["lymphocytes"] = get_value_from_line(line)
+        # Random / Post Prandial Sugar
+        elif re.search(r"\b(post\s*prandial|ppbs|random\s*blood\s*sugar|rbs)\b", line, re.IGNORECASE):
+            val = extract_number_after_keyword(line, r"(?:post\s*prandial|ppbs|random\s*blood\s*sugar|rbs)")
+            if val is not None:
+                biomarkers["random_blood_sugar"] = val
 
     return biomarkers
 
-def parse_diabetes_report(text):
-
+def parse_renal_panel(text: str) -> dict:
     biomarkers = {}
-
     for line in text.splitlines():
-
-        line = line.strip()
-        lower = line.lower()
-
-        if lower.startswith("fasting blood sugar"):
-            biomarkers["fasting_blood_sugar"] = get_value_from_line(line)
-
-        elif lower.startswith("fbs"):
-            biomarkers["fasting_blood_sugar"] = get_value_from_line(line)
-
-        elif lower.startswith("random blood sugar"):
-            biomarkers["random_blood_sugar"] = get_value_from_line(line)
-
-        elif lower.startswith("post prandial"):
-            biomarkers["random_blood_sugar"] = get_value_from_line(line)
-
-        elif lower.startswith("blood sugar pp"):
-            biomarkers["random_blood_sugar"] = get_value_from_line(line)
-
-        elif lower.startswith("hba1c"):
-            biomarkers["hba1c"] = get_value_from_line(line)
-
+        if not line.strip():
+            continue
+        if "creatinine" in line.lower():
+            val = extract_number_after_keyword(line, r"creatinine")
+            if val is not None:
+                biomarkers["creatinine"] = val
+        elif "urea" in line.lower():
+            val = extract_number_after_keyword(line, r"(?:blood\s*)?urea")
+            if val is not None:
+                biomarkers["blood_urea"] = val
     return biomarkers
 
+def parse_report(text: str) -> dict:
+    """
+    Scans document across all clinical categories rather than exiting on first keyword.
+    """
+    if not text:
+        return {"report_type": "empty", "biomarkers": {}}
 
-def parse_kidney_report(text):
+    extracted = {}
 
-    biomarkers = {}
+    # 1. Blood Pressure
+    bp = parse_blood_pressure(text)
+    extracted.update(bp)
 
-    for line in text.splitlines():
+    # 2. Lipid Panel
+    lipids = parse_lipid_panel(text)
+    extracted.update(lipids)
 
-        line = line.strip()
-        lower = line.lower()
+    # 3. Glycemic / Diabetes Panel
+    diabetes = parse_diabetes_panel(text)
+    extracted.update(diabetes)
 
-        if lower.startswith("creatinine"):
-            biomarkers["creatinine"] = get_value_from_line(line)
+    # 4. Renal Panel
+    renal = parse_renal_panel(text)
+    extracted.update(renal)
 
-        elif lower.startswith("blood urea"):
-            biomarkers["blood_urea"] = get_value_from_line(line)
+    # Infer report type tag
+    types = []
+    if lipids:
+        types.append("lipid")
+    if diabetes:
+        types.append("glycemic")
+    if renal:
+        types.append("renal")
+    if bp:
+        types.append("vitals")
 
-        elif lower.startswith("uric acid"):
-            biomarkers["uric_acid"] = get_value_from_line(line)
-
-    return biomarkers
-
-
-
-
-def parse_report(text):
-
-    lower = text.lower()
-
-    if "lipid profile" in lower:
-        return {
-            "report_type": "lipid_profile",
-            "biomarkers": parse_lipid_report(text)
-        }
-
-    elif "complete blood count" in lower or "cbc" in lower:
-        return {
-            "report_type": "cbc",
-            "biomarkers": parse_cbc_report(text)
-        }
-
-    elif "blood sugar" in lower or "hba1c" in lower:
-        return {
-            "report_type": "blood_sugar",
-            "biomarkers": parse_diabetes_report(text)
-        }
-
-    elif "kidney" in lower or "renal" in lower:
-        return {
-            "report_type": "kidney",
-            "biomarkers": parse_kidney_report(text)
-        }
+    report_type = "_".join(types) if types else "general"
 
     return {
-        "report_type": "unknown",
-        "biomarkers": {}
+        "report_type": report_type,
+        "biomarkers": extracted
     }

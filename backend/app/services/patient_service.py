@@ -1,13 +1,10 @@
+from datetime import datetime
+import json
 from sqlalchemy.orm import Session
 
-from backend.app.database.models import Patient
-from backend.app.database.models import HealthReport
+from backend.app.database.models import Patient, HealthReport, Recommendation
 from backend.app.services.prediction_service import predict
-import pandas as pd
 from backend.app.ai.gemini_service import generate_health_recommendation
-from pathlib import Path
-
-
 
 MODEL_FEATURES = [
     "age",
@@ -27,246 +24,83 @@ MODEL_FEATURES = [
     "lifestyle",
 ]
 
-# def predict_patient_report(
-#     db: Session,
-#     patient_id: int,
-#     current_biomarkers: dict,
-# ):
+def get_patients(db: Session):
+    return db.query(Patient).all()
 
-#     patient = get_patient(db, patient_id)
+def get_patient(db: Session, patient_id: int):
+    return db.query(Patient).filter(Patient.id == patient_id).first()
 
-#     if patient is None:
-#         return None
+def create_patient(db: Session, name: str, age: int, gender: str):
+    patient = Patient(name=name, age=age, gender=gender)
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
+    return patient
 
-#     history = get_patient_history(db, patient_id)
+def get_patient_history(db: Session, patient_id: int):
+    # Sort descending so newest reports appear first
+    return (
+        db.query(HealthReport)
+        .filter(HealthReport.patient_id == patient_id)
+        .order_by(HealthReport.id.desc())
+        .all()
+    )
 
-#     merged = {}
-
-#     # Latest value from history
-#     for report in history:
-#         if report.biomarkers:
-#             merged.update(report.biomarkers)
-
-#     # Current OCR overrides history
-#     merged.update(current_biomarkers)
-
-#     # Patient details
-#     merged["age"] = patient.age
-#     merged["gender"] = patient.gender
-
-#     # Defaults
-#     merged.setdefault("severity", "moderate")
-#     merged.setdefault("lifestyle", "average")
-
-#     # Create dataframe for imputation
-#     df = pd.DataFrame([merged])
-
-#     numeric_columns = [
-#         c for c in df.columns
-#         if pd.api.types.is_numeric_dtype(df[c])
-#     ]
-
-#     for col in numeric_columns:
-
-#         if pd.isna(df.at[0, col]):
-
-#             values = []
-
-#             for report in history:
-
-#                 if (
-#                     report.biomarkers
-#                     and col in report.biomarkers
-#                     and report.biomarkers[col] is not None
-#                 ):
-#                     values.append(report.biomarkers[col])
-
-#             if values:
-#                 df.at[0, col] = sum(values) / len(values)
-#             else:
-#                 df.at[0, col] = 0
-
-#     payload = {}
-
-#     for feature in MODEL_FEATURES:
-
-#         for feature in MODEL_FEATURES:
-
-#             if feature in df.columns:
-
-#                 value = df.iloc[0][feature]
-
-#                 if pd.isna(value):
-#                     value = 0
-
-#                 # Convert numpy types to native Python types
-#                 if hasattr(value, "item"):
-#                     value = value.item()
-
-#                 payload[feature] = value
-
-#             else:
-
-#                 if feature in ["severity", "lifestyle"]:
-#                     payload[feature] = merged.get(feature)
-
-#                 elif feature == "gender":
-#                     payload[feature] = patient.gender
-
-#                 else:
-#                     payload[feature] = 0
-
-#     result = predict(payload)
-#     # Convert any numpy values in the prediction result
-#     result["confidence"] = float(result["confidence"])
-
-#     for disease in result["disease_probabilities"]:
-#         result["disease_probabilities"][disease] = float(
-#             result["disease_probabilities"][disease]
-#         )
-#     # result["features_used"] = payload
-
-#     return result
-
-
-
-def predict_patient_report(
-    db: Session,
-    patient_id: int,
-    current_biomarkers: dict,
-):
+def predict_patient_report(db: Session, patient_id: int, current_biomarkers: dict):
     patient = get_patient(db, patient_id)
-
     if patient is None:
         return None
 
     history = get_patient_history(db, patient_id)
-
     merged = {}
 
-    # Reuse previously recorded biomarker values.
-    for report in history:
+    # Read earlier reports in chronological order so newer history overrides older
+    for report in reversed(history):
         if report.biomarkers:
             merged.update(report.biomarkers)
 
-    # Current report takes priority.
+    # Current report takes priority
     merged.update(current_biomarkers or {})
 
-    # Add patient profile information.
+    # Patient profile attributes
     merged["age"] = patient.age
     merged["gender"] = patient.gender
 
-    # Normalize common OCR field names.
     if "total_cholesterol" not in merged:
-        merged["total_cholesterol"] = merged.get(
-            "total_cholesterol_mg_dl"
-        )
+        merged["total_cholesterol"] = merged.get("total_cholesterol_mg_dl", 190.0)
 
     result = predict(merged)
-
     return result
 
+def calculate_confidence(result: dict) -> float:
+    """
+    Computes average prediction confidence from the two NHANES models.
+    """
+    if not result:
+        return 0.0
 
+    scores = []
+    # Diabetes predicted class probability
+    diabetes_data = result.get("diabetes", {})
+    diabetes_pred = diabetes_data.get("prediction")
+    diabetes_probs = diabetes_data.get("probabilities", {})
+    if diabetes_pred in diabetes_probs:
+        scores.append(float(diabetes_probs[diabetes_pred]))
+    elif diabetes_probs:
+        scores.append(max(float(v) for v in diabetes_probs.values()))
 
+    # Cardiovascular predicted class probability
+    cardio_data = result.get("cardiovascular", {})
+    cardio_pred = cardio_data.get("prediction")
+    cardio_probs = cardio_data.get("probabilities", {})
+    if cardio_pred in cardio_probs:
+        scores.append(float(cardio_probs[cardio_pred]))
+    elif cardio_probs:
+        scores.append(max(float(v) for v in cardio_probs.values()))
 
-def create_patient(
-    db: Session,
-    name: str,
-    age: int,
-    gender: str,
-):
-
-    patient = Patient(
-        name=name,
-        age=age,
-        gender=gender,
-    )
-
-    db.add(patient)
-
-    db.commit()
-
-    db.refresh(patient)
-
-    return patient
-
-
-def get_patients(db: Session):
-
-    return db.query(Patient).all()
-
-
-def get_patient(
-    db: Session,
-    patient_id: int,
-):
-
-    return (
-        db.query(Patient)
-        .filter(Patient.id == patient_id)
-        .first()
-    )
-
-
-# def add_report(
-#     db: Session,
-#     patient_id: int,
-#     report_date: str,
-#     biomarkers: dict,
-#     pdf_url: str | None = None,
-# ):
-
-#     patient = get_patient(db, patient_id)
-
-#     if patient is None:
-#         return None
-
-#     # Use the same logic as the Predict endpoint
-#     result = predict_patient_report(
-#         db,
-#         patient_id,
-#         biomarkers,
-#     )
-#     recommendation = generate_health_recommendation({
-
-#     "patient": {
-#         "name": patient.name,
-#         "age": patient.age,
-#         "gender": patient.gender,
-#     },
-
-#     "prediction": result["prediction"],
-
-#     "confidence": result["confidence"],
-
-#     "biomarkers": biomarkers,
-
-#     "previous_reports": len(patient.reports),
-
-# })
-#     report = HealthReport(
-#         patient_id=patient_id,
-#         report_date=report_date,
-#         biomarkers=biomarkers,
-#         prediction=result["prediction"],
-#         confidence=result["confidence"],
-#         pdf_url=pdf_url,
-#         recommendation=recommendation,
-#     )
-
-#     db.add(report)
-
-#     db.commit()
-#     # try:
-#     #     Path(filepath).unlink(missing_ok=True)
-#     # except Exception:
-#     #     pass
-
-#     db.refresh(report)
-
-#     return report
-
-
+    if scores:
+        return round(sum(scores) / len(scores), 1)
+    return 0.0
 
 def add_report(
     db: Session,
@@ -276,193 +110,162 @@ def add_report(
     pdf_url: str | None = None,
 ):
     patient = get_patient(db, patient_id)
-
     if patient is None:
         return None
 
-    result = predict_patient_report(
-        db,
-        patient_id,
-        biomarkers,
-    )
+    result = predict_patient_report(db, patient_id, biomarkers)
 
     if result and "error" in result:
-        prediction_text = (
-            "Prediction unavailable: "
-            + ", ".join(result["missing_features"])
-        )
+        prediction_text = "Prediction unavailable: " + ", ".join(result.get("missing_features", []))
         confidence = 0.0
-        recommendation = None
-
-    else:
+    elif result and "diabetes" in result and "cardiovascular" in result:
         prediction_text = (
             f"Diabetes: {result['diabetes']['prediction']}; "
-            f"Cardiovascular history: "
-            f"{result['cardiovascular']['prediction']}"
+            f"Cardiovascular history: {result['cardiovascular']['prediction']}"
         )
+        confidence = calculate_confidence(result)
+    else:
+        prediction_text = "Assessment completed"
         confidence = 0.0
 
-        recommendation = generate_health_recommendation({
-            "patient": {
-                "name": patient.name,
-                "age": patient.age,
-                "gender": patient.gender,
-            },
-            "prediction": result,
-            "biomarkers": biomarkers,
-            "previous_reports": len(patient.reports),
-        })
+    date_str = str(report_date) if report_date else datetime.utcnow().strftime("%Y-%m-%d")
 
     report = HealthReport(
         patient_id=patient_id,
-        report_date=report_date,
-        biomarkers=biomarkers,
+        report_date=date_str,
+        biomarkers=biomarkers or {},
         prediction=prediction_text,
         confidence=confidence,
         pdf_url=pdf_url,
-        recommendation=recommendation,
+        recommendation=None,
     )
 
     db.add(report)
     db.commit()
     db.refresh(report)
-
     return report
 
-
 def delete_report(db: Session, report_id: int):
-
-    report = db.query(HealthReport).filter(
-        HealthReport.id == report_id
-    ).first()
-
+    report = db.query(HealthReport).filter(HealthReport.id == report_id).first()
     if report is None:
         return False
-
     db.delete(report)
     db.commit()
-
     return True
 
-
-def get_patient_history(
-    db: Session,
-    patient_id: int,
-):
-
-    return (
-        db.query(HealthReport)
-        .filter(
-            HealthReport.patient_id == patient_id
-        )
-        .all()
-    )
-
-def get_dashboard_data(
-    db: Session,
-    patient_id: int,
-):
-
+def get_dashboard_data(db: Session, patient_id: int):
     patient = get_patient(db, patient_id)
-
     if patient is None:
         return None
 
     history = get_patient_history(db, patient_id)
-
-    latest = history[-1] if history else None
-
+    latest = history[0] if history else None
     charts = {}
     IGNORE_FIELDS = {"age", "gender"}
 
-    for report in history:
-
-        for key, value in report.biomarkers.items():
-
+    for report in reversed(history):
+        bm = report.biomarkers or {}
+        for key, value in bm.items():
             if key in IGNORE_FIELDS:
                 continue
-
             if isinstance(value, (int, float)):
-
                 charts.setdefault(key, []).append({
-
                     "date": report.report_date,
                     "value": value,
-
                 })
 
     return {
-
         "patient": {
-
             "id": patient.id,
             "name": patient.name,
             "age": patient.age,
             "gender": patient.gender,
-
         },
-
         "summary": {
-
             "reports": len(history),
-
-            "latest_prediction":
-                latest.prediction if latest else "None",
-
-            "confidence":
-                latest.confidence if latest else 0,
-
+            "latest_prediction": latest.prediction if latest else "None",
+            "confidence": latest.confidence if latest else 0,
         },
-
-        "history": history,
-
+        "history": [
+            {
+                "id": r.id,
+                "report_date": r.report_date,
+                "prediction": r.prediction,
+                "confidence": r.confidence,
+                "biomarkers": r.biomarkers,
+                "pdf_url": r.pdf_url
+            }
+            for r in history
+        ],
         "charts": charts,
-
     }
 
-def get_ai_recommendation(
-    db: Session,
-    patient_id: int,
-):
-
+def get_ai_recommendation(db: Session, patient_id: int):
     patient = get_patient(db, patient_id)
+    if patient is None:
+        return None
 
+    rec = db.query(Recommendation).filter(Recommendation.patient_id == patient_id).first()
+    if rec and rec.content:
+        return {
+            "status": "success",
+            "recommendation": rec.content,
+            "updated_at": rec.updated_at.strftime("%Y-%m-%d %H:%M") if rec.updated_at else None,
+        }
+
+    return {
+        "status": "empty",
+        "recommendation": None,
+        "updated_at": None,
+        "message": "No recommendation cached yet. Click 'Refresh Recommendations' to generate one."
+    }
+
+def refresh_ai_recommendation(db: Session, patient_id: int):
+    patient = get_patient(db, patient_id)
     if patient is None:
         return None
 
     history = get_patient_history(db, patient_id)
-
-    latest = history[-1] if history else None
-
+    latest = history[0] if history else None
     biomarkers = {}
 
     if latest and latest.biomarkers:
-
         for key, value in latest.biomarkers.items():
-
             if hasattr(value, "item"):
                 value = value.item()
-
             biomarkers[key] = value
 
     payload = {
-
         "patient": {
-
             "name": patient.name,
             "age": patient.age,
             "gender": patient.gender,
-
         },
-
-        "prediction": latest.prediction if latest else None,
-
-        "confidence": float(latest.confidence) if latest else 0,
-
+        "prediction": latest.prediction if latest else "None",
+        "confidence": float(latest.confidence) if latest else 0.0,
         "biomarkers": biomarkers,
-
         "previous_reports": len(history),
-
     }
 
-    return generate_health_recommendation(payload)
+    fresh_content = generate_health_recommendation(payload)
+
+    rec = db.query(Recommendation).filter(Recommendation.patient_id == patient_id).first()
+    if not rec:
+        rec = Recommendation(
+            patient_id=patient_id,
+            content=fresh_content,
+            updated_at=datetime.utcnow()
+        )
+        db.add(rec)
+    else:
+        rec.content = fresh_content
+        rec.updated_at = datetime.utcnow()
+
+    db.commit()
+    db.refresh(rec)
+
+    return {
+        "status": "success",
+        "recommendation": rec.content,
+        "updated_at": rec.updated_at.strftime("%Y-%m-%d %H:%M")
+    }
