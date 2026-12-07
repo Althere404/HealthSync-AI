@@ -5,7 +5,7 @@ import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home";
 import Patients from "./pages/Patients";
 import PatientDetails from "./pages/PatientDetails";
-import UploadReport from "./pages/UploadReport";
+import ReportCloud from "./pages/ReportCloud";
 import Prediction from "./pages/Prediction";
 import Dashboard from "./pages/Dashboard";
 
@@ -16,10 +16,10 @@ function App() {
         <Route index element={<Home />} />
         <Route path="patients" element={<Patients />} />
         <Route path="patients/:id" element={<PatientDetails />} />
-        <Route path="upload" element={<UploadReport />} />
+        <Route path="reports" element={<ReportCloud />} />
+        <Route path="upload" element={<ReportCloud />} />
         <Route path="prediction" element={<Prediction />} />
         <Route path="dashboard/:id" element={<Dashboard />} />
-        
       </Route>
     </Routes>
   );

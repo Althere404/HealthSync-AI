@@ -1,6 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import relationship
 
 from backend.app.database.database import Base, engine
@@ -14,7 +24,10 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
+    patient_id = Column(Integer, ForeignKey("patients.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    patient = relationship("Patient")
 
 class Patient(Base):
     __tablename__ = "patients"
@@ -63,8 +76,16 @@ class Recommendation(Base):
 
     patient = relationship("Patient", back_populates="recommendation")
 
-# Create any missing tables (users, recommendations, etc.) in SQLite
+# Create any newly defined tables
 Base.metadata.create_all(bind=engine)
+
+# Safe SQLite column migration for existing databases
+try:
+    with engine.connect() as conn:
+        conn.execute(text("ALTER TABLE users ADD COLUMN patient_id INTEGER REFERENCES patients(id)"))
+        conn.commit()
+except Exception:
+    pass
 
 # Backward-compatible alias
 Report = HealthReport

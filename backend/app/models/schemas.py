@@ -1,12 +1,14 @@
 from typing import Dict, List, Optional
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
-# Auth Schemas
+# Patient Auth Schemas
 class UserRegister(BaseModel):
     username: str
     email: str
     password: str
-    full_name: Optional[str] = None
+    full_name: str
+    age: int
+    gender: str = "male"
 
 class UserLogin(BaseModel):
     username: str
@@ -17,6 +19,7 @@ class UserOut(BaseModel):
     username: str
     email: str
     full_name: Optional[str] = None
+    patient_id: Optional[int] = None
 
     class Config:
         from_attributes = True
